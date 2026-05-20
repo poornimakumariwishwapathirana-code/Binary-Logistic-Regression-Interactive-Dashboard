@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ST4035 - Binary Logistic Regression Dashboard</title>
+    
+    <!-- Chart.js - for drawing charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #c4c0c0;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        .controls {
+            background: rgb(158, 140, 140);
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        
+        .control-group {
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid #070606;
+        }
+        
+        .control-group label {
+            font-weight: bold;
+            display: inline-block;
+            width: 200px;
+        }
+        
+        input[type="range"] {
+            width: 300px;
+            margin: 0 15px;
+        }
+        
+        .button-group {
+            display: inline-flex;
+            gap: 10px;
+            margin-left: 20px;
+        }
+        
+        button {
+            padding: 8px 16px;
+            border: 2px solid #070707;
+            background: white;
+            color: #080808;
+            cursor: pointer;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        
+        button.active {
+            background: #01060c;
+            color: white;
+        }
+        
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .metric-card {
+            background: rgb(168, 149, 149);
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        
+        .metric-card h3 {
+            margin: 0 0 10px 0;
+            font-size: 14px;
+            color: #0c0c0c;
+        }
+        
+        .metric-card .value {
+            font-size: 28px;
+            font-weight: bold;
+            color: #000000;
+        }
+        
+        .charts {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .chart-container {
+            background: rgb(233, 227, 227);
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        
+        .chart-container canvas {
+            max-height: 300px;
+            width: 100%;
+        }
+        
+        .footer {
+            background: white;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+            font-size: 14px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        
+        @media (max-width: 900px) {
+            .charts {
+                grid-template-columns: 1fr;
+            }
+            .metrics {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Binary Logistic Regression Interactive Dashboard</h1>
+        
+        <div class="controls">
+            <div class="control-group">
+                <label>Sample Size: <span id="nValue">1000</span></label>
+                <input type="range" id="nSlider" min="100" max="2000" step="50" value="1000">
+            </div>
+            
+            <div class="control-group">
+                <label>Class Imbalance: <span id="imbalanceValue">30</span>% minority</label>
+                <input type="range" id="imbalanceSlider" min="5" max="50" step="5" value="30">
+            </div>
+            
+            <div class="control-group">
+                <label>Balancing Method:</label>
+                <div class="button-group" id="balancingGroup">
+                    <button data-balance="none" class="active">None</button>
+                    <button data-balance="oversample">Oversampling</button>
+                    <button data-balance="undersample">Undersampling</button>
+                    <button data-balance="smote">SMOTE</button>
+                </div>
+            </div>
+            
+            <div class="control-group">
+                <label>Link Function:</label>
+                <div class="button-group" id="linkGroup">
+                    <button data-link="logit" class="active">Logit</button>
+                    <button data-link="probit">Probit</button>
+                    <button data-link="cloglog">Complementary log-log</button>
+                </div>
+            </div>
+        </div>
+        
+        <div class="metrics">
+            <div class="metric-card">
+                <h3>Total Samples</h3>
+                <div class="value" id="totalSamples" style="color: #000000;">-</div>
+            </div>
+            <div class="metric-card">
+                <h3>Class 1 (Minority)</h3>
+                <div class="value" id="class1Count" style="color: #000000;">-</div>
+            </div>
+            <div class="metric-card">
+                <h3>Class 0 (Majority)</h3>
+                <div class="value" id="class0Count">-</div>
+            </div>
+            <div class="metric-card">
+                <h3>Imbalance Ratio</h3>
+                <div class="value" id="imbalanceRatio">-</div>
+            </div>
+        </div>
+        
+        <div class="charts">
+            <div class="chart-container">
+                <h3>Class Distribution (Before vs After Balancing)</h3>
+                <canvas id="distChart"></canvas>
+            </div>
+            <div class="chart-container">
+                <h3>Probability Curves - Link Functions</h3>
+                <canvas id="linkChart"></canvas>
+            </div>
+            <div class="chart-container">
+                <h3>ROC Curve</h3>
+                <canvas id="rocChart"></canvas>
+            </div>
+            <div class="chart-container">
+                <h3>Confusion Matrix (Normalized)</h3>
+                <canvas id="confusionChart"></canvas>
+            </div>
+        </div>
+        
+        <div class="footer" id="footer">
+            AUC: -- | Accuracy: -- | Sensitivity: -- | Specificity: -- | Link: logit | Balancing: none
+        </div>
+    </div>
+    
+    <script>
+        // ============================================
+        // GLOBAL VARIABLES
+        // ============================================
+        
+        let seed = 12345;
+        let charts = {
+            distChart: null,
+            linkChart: null,
+            rocChart: null,
+            confusionChart: null
+        };
+        
+        function seededRandom() {
+            seed = (seed * 9301 + 49297) % 233280;
+            return seed / 233280;
+        }
+        
+        // ============================================
+        // DATA GENERATION
+        // ============================================
+        
+        function generateData(n, minorityPercent) {
+            const X = [];
+            const y = [];
+            const minorityProb = minorityPercent / 100;
+            
+            for (let i = 0; i < n; i++) {
+                let classLabel = seededRandom() < minorityProb ? 1 : 0;
+                y.push(classLabel);
+                
+                let x1, x2;
+                if (classLabel === 1) {
+                    x1 = 1.5 + seededRandom() * 2.5;
+                    x2 = 1.5 + seededRandom() * 2.5;
+                } else {
+                    x1 = seededRandom() * 3;
+                    x2 = seededRandom() * 3;
+                }
+                X.push([x1, x2]);
+            }
+            return { X, y };
+        }
+        
+        // ============================================
+        // TRAIN/TEST SPLIT
+        // ============================================
+        
+        function trainTestSplit(X, y, testSize = 0.2) {
+            const indices = Array.from({ length: X.length }, (_, i) => i);
+            for (let i = indices.length - 1; i > 0; i--) {
+                const j = Math.floor(seededRandom() * (i + 1));
+                [indices[i], indices[j]] = [indices[j], indices[i]];
+            }
+            
+            const testCount = Math.floor(X.length * testSize);
+            const testIndices = indices.slice(0, testCount);
+            const trainIndices = indices.slice(testCount);
+            
+            return {
+                X_train: trainIndices.map(i => X[i]),
+                y_train: trainIndices.map(i => y[i]),
+                X_test: testIndices.map(i => X[i]),
+                y_test: testIndices.map(i => y[i])
+            };
+        }
+        
+        // ============================================
+        // BALANCING METHODS
+        // ============================================
+        
+        function applyBalancing(X, y, method) {
+            if (method === 'none') {
+                return { X_bal: [...X], y_bal: [...y] };
+            }
+            
+            const majority = [];
+            const minority = [];
+            
+            for (let i = 0; i < y.length; i++) {
+                if (y[i] === 0) {
+                    majority.push({ X: X[i], y: y[i] });
+                } else {
+                    minority.push({ X: X[i], y: y[i] });
+                }
+            }
+            
+            if (method === 'oversample') {
+                const targetMinorityCount = majority.length;
+                const balancedMinority = [];
+                while (balancedMinority.length < targetMinorityCount) {
+                    for (let sample of minority) {
+                        if (balancedMinority.length < targetMinorityCount) {
+                            balancedMinority.push({ ...sample });
+                        }
+                    }
+                }
+                const balanced = [...majority, ...balancedMinority];
+                return {
+                    X_bal: balanced.map(item => item.X),
+                    y_bal: balanced.map(item => item.y)
+                };
+            }
+            
+            else if (method === 'undersample') {
+                const targetMajorityCount = minority.length;
+                const shuffledMajority = [...majority];
+                for (let i = shuffledMajority.length - 1; i > 0; i--) {
+                    const j = Math.floor(seededRandom() * (i + 1));
+                    [shuffledMajority[i], shuffledMajority[j]] = [shuffledMajority[j], shuffledMajority[i]];
+                }
+                const selectedMajority = shuffledMajority.slice(0, targetMajorityCount);
+                const balanced = [...selectedMajority, ...minority];
+                return {
+                    X_bal: balanced.map(item => item.X),
+                    y_bal: balanced.map(item => item.y)
+                };
+            }
+            
+            else if (method === 'smote') {
+                const targetMinorityCount = Math.floor(majority.length * 0.85);
+                const syntheticSamples = [];
+                
+                if (minority.length >= 2 && targetMinorityCount > minority.length) {
+                    const numToGenerate = targetMinorityCount - minority.length;
+                    for (let k = 0; k < numToGenerate; k++) {
+                        const idx1 = Math.floor(seededRandom() * minority.length);
+                        let idx2 = Math.floor(seededRandom() * minority.length);
+                        while (idx2 === idx1) {
+                            idx2 = Math.floor(seededRandom() * minority.length);
+                        }
+                        const sample1 = minority[idx1].X;
+                        const sample2 = minority[idx2].X;
+                        const lambda = seededRandom();
+                        const syntheticX = [
+                            sample1[0] + lambda * (sample2[0] - sample1[0]),
+                            sample1[1] + lambda * (sample2[1] - sample1[1])
+                        ];
+                        syntheticSamples.push({ X: syntheticX, y: 1 });
+                    }
+                }
+                const balanced = [...majority, ...minority, ...syntheticSamples];
+                return {
+                    X_bal: balanced.map(item => item.X),
+                    y_bal: balanced.map(item => item.y)
+                };
+            }
+        }
+        
+        // ============================================
+        // LOGISTIC REGRESSION
+        // ============================================
+        
+        function sigmoid(z) { return 1 / (1 + Math.exp(-z)); }
+        function probit(z) { return 1 / (1 + Math.exp(-1.7 * z)); }
+        function cloglog(z) { return 1 - Math.exp(-Math.exp(z)); }
+        
+        function trainLogisticRegression(X, y, linkFunction, learningRate = 0.01, iterations = 300) {
+            const X_with_bias = X.map(x => [1, x[0], x[1]]);
+            let weights = Array(3).fill(0).map(() => seededRandom() * 0.1);
+            
+            for (let iter = 0; iter < iterations; iter++) {
+                let gradients = [0, 0, 0];
+                for (let i = 0; i < X_with_bias.length; i++) {
+                    let z = weights[0] + weights[1] * X_with_bias[i][1] + weights[2] * X_with_bias[i][2];
+                    let prediction;
+                    if (linkFunction === 'logit') prediction = sigmoid(z);
+                    else if (linkFunction === 'probit') prediction = probit(z);
+                    else prediction = cloglog(z);
+                    
+                    const error = prediction - y[i];
+                    for (let j = 0; j < 3; j++) {
+                        gradients[j] += error * X_with_bias[i][j];
+                    }
+                }
+                for (let j = 0; j < 3; j++) {
+                    weights[j] -= learningRate * gradients[j] / X_with_bias.length;
+                }
+            }
+            return weights;
+        }
+        
+        function predict(X, weights, linkFunction) {
+            const predictions = [];
+            for (let i = 0; i < X.length; i++) {
+                const z = weights[0] + weights[1] * X[i][0] + weights[2] * X[i][1];
+                let prob;
+                if (linkFunction === 'logit') prob = sigmoid(z);
+                else if (linkFunction === 'probit') prob = probit(z);
+                else prob = cloglog(z);
+                predictions.push(prob);
+            }
+            return predictions;
+        }
+        
+        // ============================================
+        // EVALUATION METRICS
+        // ============================================
+        
+        function calculateMetrics(yTrue, yPredProb) {
+            const yPred = yPredProb.map(p => p >= 0.5 ? 1 : 0);
+            
+            let TP = 0, TN = 0, FP = 0, FN = 0;
+            for (let i = 0; i < yTrue.length; i++) {
+                if (yTrue[i] === 1 && yPred[i] === 1) TP++;
+                else if (yTrue[i] === 0 && yPred[i] === 0) TN++;
+                else if (yTrue[i] === 0 && yPred[i] === 1) FP++;
+                else if (yTrue[i] === 1 && yPred[i] === 0) FN++;
+            }
+            
+            const accuracy = (TP + TN) / yTrue.length;
+            const sensitivity = (TP + FN) > 0 ? TP / (TP + FN) : 0;
+            const specificity = (TN + FP) > 0 ? TN / (TN + FP) : 0;
+            const auc = calculateAUC(yTrue, yPredProb);
+            
+            // Normalized confusion matrix: [[TN_rate, FP_rate], [FN_rate, TP_rate]]
+            const confusionNorm = [
+                [(TN + FP) > 0 ? TN / (TN + FP) : 0, (TN + FP) > 0 ? FP / (TN + FP) : 0],
+                [(TP + FN) > 0 ? FN / (TP + FN) : 0, (TP + FN) > 0 ? TP / (TP + FN) : 0]
+            ];
+            
+            return { accuracy, sensitivity, specificity, auc, confusionNorm };
+        }
+        
+        function calculateAUC(yTrue, yPredProb) {
+            const pairs = yTrue.map((label, idx) => ({ prob: yPredProb[idx], label }));
+            pairs.sort((a, b) => a.prob - b.prob);
+            
+            let rankSum = 0;
+            let positiveCount = 0;
+            let negativeCount = 0;
+            
+            for (let i = 0; i < pairs.length; i++) {
+                if (pairs[i].label === 1) {
+                    rankSum += i + 1;
+                    positiveCount++;
+                } else {
+                    negativeCount++;
+                }
+            }
+            
+            if (positiveCount === 0 || negativeCount === 0) return 0.5;
+            return (rankSum - (positiveCount * (positiveCount + 1)) / 2) / (positiveCount * negativeCount);
+        }
+        
+        // FIXED: ROC Curve with proper data generation
+        function getROCData(yTrue, yPredProb, numPoints = 50) {
+            const fpr = [];
+            const tpr = [];
+            
+            // Test different thresholds
+            for (let i = 0; i <= numPoints; i++) {
+                const threshold = i / numPoints;
+                const yPred = yPredProb.map(p => p >= threshold ? 1 : 0);
+                
+                let TP = 0, FP = 0, FN = 0, TN = 0;
+                for (let j = 0; j < yTrue.length; j++) {
+                    if (yTrue[j] === 1 && yPred[j] === 1) TP++;
+                    else if (yTrue[j] === 0 && yPred[j] === 1) FP++;
+                    else if (yTrue[j] === 1 && yPred[j] === 0) FN++;
+                    else if (yTrue[j] === 0 && yPred[j] === 0) TN++;
+                }
+                
+                const tprValue = (TP + FN) > 0 ? TP / (TP + FN) : 0;
+                const fprValue = (FP + TN) > 0 ? FP / (FP + TN) : 0;
+                
+                fpr.push(fprValue);
+                tpr.push(tprValue);
+            }
+            
+            return { fpr, tpr };
+        }
+        
+        // ============================================
+        // CHART UPDATES
+        // ============================================
+        
+        function updateAllChartsAndMetrics() {
+            console.log("Updating dashboard...");
+            
+            const n = parseInt(document.getElementById('nSlider').value);
+            const minorityPercent = parseInt(document.getElementById('imbalanceSlider').value);
+            const balancingMethod = document.querySelector('#balancingGroup button.active').getAttribute('data-balance');
+            const linkFunction = document.querySelector('#linkGroup button.active').getAttribute('data-link');
+            
+            // Generate data
+            const { X, y } = generateData(n, minorityPercent);
+            const { X_bal, y_bal } = applyBalancing(X, y, balancingMethod);
+            
+            // Split data
+            const { X_train, y_train, X_test, y_test } = trainTestSplit(X_bal, y_bal, 0.2);
+            
+            // Train and predict
+            const weights = trainLogisticRegression(X_train, y_train, linkFunction);
+            const predictions = predict(X_test, weights, linkFunction);
+            
+            // Calculate metrics
+            const { accuracy, sensitivity, specificity, auc, confusionNorm } = calculateMetrics(y_test, predictions);
+            
+            // Update metrics display
+            document.getElementById('totalSamples').textContent = y_bal.length;
+            document.getElementById('class1Count').textContent = y_bal.filter(v => v === 1).length;
+            document.getElementById('class0Count').textContent = y_bal.filter(v => v === 0).length;
+            const imbalanceRatio = (y_bal.filter(v => v === 0).length / y_bal.filter(v => v === 1).length) || 0;
+            document.getElementById('imbalanceRatio').textContent = `1 : ${imbalanceRatio.toFixed(1)}`;
+            
+            // Update footer
+            document.getElementById('footer').innerHTML = `AUC: ${auc.toFixed(3)} | Accuracy: ${accuracy.toFixed(3)} | Sensitivity: ${sensitivity.toFixed(3)} | Specificity: ${specificity.toFixed(3)} | Link: ${linkFunction} | Balancing: ${balancingMethod}`;
+            
+            // Get ROC data
+            const { fpr, tpr } = getROCData(y_test, predictions);
+            console.log("ROC Data - FPR length:", fpr.length, "TPR length:", tpr.length);
+            console.log("Sample FPR values:", fpr.slice(0, 5));
+            console.log("Sample TPR values:", tpr.slice(0, 5));
+            
+            // Update all charts
+            updateClassDistributionChart(y, y_bal);
+            updateLinkFunctionChart(linkFunction);
+            updateROCChart(fpr, tpr, auc);
+            updateConfusionMatrixChart(confusionNorm);
+        }
+        
+        function updateClassDistributionChart(y_orig, y_bal) {
+            const ctx = document.getElementById('distChart').getContext('2d');
+            if (charts.distChart) charts.distChart.destroy();
+            
+            charts.distChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Class 0 (Majority)', 'Class 1 (Minority)'],
+                    datasets: [
+                        {
+                            label: 'Original (Imbalanced)',
+                            data: [y_orig.filter(v => v === 0).length, y_orig.filter(v => v === 1).length],
+                            backgroundColor: 'rgba(255, 99, 132, 0.6)',
+                            borderColor: 'rgba(255, 99, 132, 1)',
+                            borderWidth: 1
+                        },
+                        {
+                            label: 'After Balancing',
+                            data: [y_bal.filter(v => v === 0).length, y_bal.filter(v => v === 1).length],
+                            backgroundColor: 'rgba(54, 162, 235, 0.6)',
+                            borderColor: 'rgba(54, 162, 235, 1)',
+                            borderWidth: 1
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    scales: { y: { beginAtZero: true, title: { display: true, text: 'Count' } } }
+                }
+            });
+        }
+        
+        function updateLinkFunctionChart(activeLink) {
+            const eta = [];
+            const logitProbs = [];
+            const probitProbs = [];
+            const cloglogProbs = [];
+            
+            for (let x = -4; x <= 4; x += 0.1) {
+                eta.push(x.toFixed(1));
+                logitProbs.push(1 / (1 + Math.exp(-x)));
+                probitProbs.push(1 / (1 + Math.exp(-1.7 * x)));
+                cloglogProbs.push(1 - Math.exp(-Math.exp(x)));
+            }
+            
+            const ctx = document.getElementById('linkChart').getContext('2d');
+            if (charts.linkChart) charts.linkChart.destroy();
+            
+            charts.linkChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: eta,
+                    datasets: [
+                        {
+                            label: 'Logit',
+                            data: logitProbs,
+                            borderColor: 'rgb(255, 99, 132)',
+                            borderWidth: activeLink === 'logit' ? 4 : 2,
+                            borderDash: [],  // Solid line
+                            pointRadius: 0,  // Remove dots completely
+                            pointHoverRadius: 0,
+                            tension: 0.1
+                        },
+                        {
+                            label: 'Probit',
+                            data: probitProbs,
+                            borderColor: 'rgb(54, 162, 235)',
+                            borderWidth: activeLink === 'probit' ? 4 : 2,
+                            borderDash: [10, 5],  // Longer dashes (10px dash, 5px gap)
+                            pointRadius: 0,  // Remove dots completely
+                            pointHoverRadius: 0,
+                            tension: 0.1
+                        },
+                        {
+                            label: 'Complementary log-log',
+                            data: cloglogProbs,
+                            borderColor: 'rgb(75, 192, 192)',
+                            borderWidth: activeLink === 'cloglog' ? 4 : 2,
+                            borderDash: [5, 8],  // Shorter dashes (5px dash, 8px gap)
+                            pointRadius: 0,  // Remove dots completely
+                            pointHoverRadius: 0,
+                            tension: 0.1
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    elements: {
+                        point: {
+                            radius: 0  // Global setting to remove all points/dots
+                        }
+                    },
+                    scales: {
+                        y: { 
+                            title: { display: true, text: 'P(Y=1)' }, 
+                            min: 0, 
+                            max: 1 
+                        },
+                        x: { 
+                            title: { display: true, text: 'Linear Predictor (η)' } 
+                        }
+                    },
+                    plugins: {
+                        legend: { position: 'top' },
+                        tooltip: { 
+                            callbacks: { 
+                                label: (context) => `${context.dataset.label}: ${context.raw.toFixed(3)}` 
+                            } 
+                        }
+                    }
+                }
+            });
+        }
+        
+        // FIXED: ROC Chart with proper data rendering
+        function updateROCChart(fpr, tpr, auc) {
+            const ctx = document.getElementById('rocChart').getContext('2d');
+            if (charts.rocChart) charts.rocChart.destroy();
+            
+            // Create points for ROC curve
+            const rocPoints = [];
+            for (let i = 0; i < fpr.length; i++) {
+                rocPoints.push({ x: fpr[i], y: tpr[i] });
+            }
+            
+            charts.rocChart = new Chart(ctx, {
+                type: 'scatter',
+                data: {
+                    datasets: [
+                        {
+                            label: `ROC Curve (AUC = ${auc.toFixed(3)})`,
+                            data: rocPoints,
+                            borderColor: 'rgb(54, 162, 235)',
+                            backgroundColor: 'rgba(54, 162, 235, 0.1)',
+                            borderWidth: 2,
+                            showLine: true,
+                            fill: false,
+                            pointRadius: 0,
+                            tension: 0.1,
+                            order: 1
+                        },
+                        {
+                            label: 'Random Classifier (AUC = 0.5)',
+                            data: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
+                            borderColor: 'rgb(200, 200, 200)',
+                            borderWidth: 2,
+                            borderDash: [8, 6],
+                            showLine: true,
+                            fill: false,
+                            pointRadius: 0,
+                            order: 2
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    scales: {
+                        x: {
+                            title: { display: true, text: 'False Positive Rate (1 - Specificity)' },
+                            min: 0,
+                            max: 1,
+                            ticks: { stepSize: 0.1 }
+                        },
+                        y: {
+                            title: { display: true, text: 'True Positive Rate (Sensitivity)' },
+                            min: 0,
+                            max: 1,
+                            ticks: { stepSize: 0.1 }
+                        }
+                    },
+                    plugins: {
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => {
+                                    return `FPR: ${context.raw.x.toFixed(3)}, TPR: ${context.raw.y.toFixed(3)}`;
+                                }
+                            }
+                        },
+                        legend: { position: 'bottom' }
+                    }
+                }
+            });
+            
+            console.log("ROC Chart created with", rocPoints.length, "points");
+        }
+        
+        function updateConfusionMatrixChart(confusionNorm) {
+            const ctx = document.getElementById('confusionChart').getContext('2d');
+            if (charts.confusionChart) charts.confusionChart.destroy();
+            
+            charts.confusionChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['True Negative', 'False Positive', 'False Negative', 'True Positive'],
+                    datasets: [{
+                        label: 'Normalized Rate',
+                        data: [confusionNorm[0][0], confusionNorm[0][1], confusionNorm[1][0], confusionNorm[1][1]],
+                        backgroundColor: [
+                            'rgba(75, 192, 192, 0.7)',
+                            'rgba(255, 99, 132, 0.7)',
+                            'rgba(255, 159, 64, 0.7)',
+                            'rgba(54, 162, 235, 0.7)'
+                        ],
+                        borderColor: [
+                            'rgba(75, 192, 192, 1)',
+                            'rgba(255, 99, 132, 1)',
+                            'rgba(255, 159, 64, 1)',
+                            'rgba(54, 162, 235, 1)'
+                        ],
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => {
+                                    const value = context.raw;
+                                    return `Proportion: ${value.toFixed(3)} (${(value * 100).toFixed(1)}%)`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 1,
+                            title: {
+                                display: true,
+                                text: 'Proportion'
+                            },
+                            ticks: {
+                                callback: function(value) {
+                                    return value.toFixed(1);
+                                },
+                                stepSize: 0.2
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Confusion Matrix Categories'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+                
+        // ============================================
+        // EVENT LISTENERS
+        // ============================================
+        
+        function setupEventListeners() {
+            document.getElementById('nSlider').addEventListener('input', function() {
+                document.getElementById('nValue').textContent = this.value;
+                updateAllChartsAndMetrics();
+            });
+            
+            document.getElementById('imbalanceSlider').addEventListener('input', function() {
+                document.getElementById('imbalanceValue').textContent = this.value;
+                updateAllChartsAndMetrics();
+            });
+            
+            document.querySelectorAll('#balancingGroup button').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    document.querySelectorAll('#balancingGroup button').forEach(b => b.classList.remove('active'));
+                    this.classList.add('active');
+                    updateAllChartsAndMetrics();
+                });
+            });
+            
+            document.querySelectorAll('#linkGroup button').forEach(btn => {
+                btn.addEventListener('click', function() {
+                    document.querySelectorAll('#linkGroup button').forEach(b => b.classList.remove('active'));
+                    this.classList.add('active');
+                    updateAllChartsAndMetrics();
+                });
+            });
+        }
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            setupEventListeners();
+            updateAllChartsAndMetrics();
+            console.log('Dashboard ready!');
+        });
+    </script>
+</body>
+</html>
